@@ -607,7 +607,7 @@ export default function App() {
               <Menu className="w-5 h-5" />
             </button>
             <a
-              href="/"
+              href="./"
               onClick={(e) => {
                 e.preventDefault();
                 handleSelectCategory('length');
