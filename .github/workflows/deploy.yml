@@ -25,10 +25,36 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v5
       - name: Install dependencies
         run: npm ci
       - name: Build
         run: npm run build
+      - name: Generate sitemap.xml and robots.txt for GitHub Pages
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          SITE_URL="${BASE_URL%/}"
+          TODAY=$(date -u +%Y-%m-%d)
+          cat > dist/sitemap.xml <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+            <url>
+              <loc>${SITE_URL}/</loc>
+              <lastmod>${TODAY}</lastmod>
+              <changefreq>monthly</changefreq>
+              <priority>1.0</priority>
+            </url>
+          </urlset>
+          EOF
+          cat > dist/robots.txt <<EOF
+          User-agent: *
+          Allow: /
+
+          Sitemap: ${SITE_URL}/sitemap.xml
+          EOF
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
