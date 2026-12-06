@@ -36,12 +36,13 @@ jobs:
           fi
       - name: Build
         run: npm run build
-      - name: Generate sitemap.xml and robots.txt for GitHub Pages
+      - name: Generate SEO URLs, sitemap.xml, and robots.txt for GitHub Pages
         env:
           BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           SITE_URL="${BASE_URL%/}"
           TODAY=$(date -u +%Y-%m-%d)
+          sed -i "s|https://username.github.io/repo-name|${SITE_URL}|g" dist/index.html
           cat > dist/sitemap.xml <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

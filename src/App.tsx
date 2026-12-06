@@ -22,6 +22,7 @@ import { CommandSearchBar } from './components/CommandSearchBar';
 import { ConverterWorkspace } from './components/ConverterWorkspace';
 import { ComparisonTable } from './components/ComparisonTable';
 import { HistoryFavoritesPanel } from './components/HistoryFavoritesPanel';
+import { CategoryGuide } from './components/CategoryGuide';
 
 const DEFAULT_PREFERENCES: UserPreferences = {
   theme:
@@ -113,6 +114,42 @@ export default function App() {
       root.classList.remove('dark');
     }
   }, [preferences.theme]);
+
+  // Read initial ?category= query param if present
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const catParam = params.get('category') as CategoryId | null;
+    if (catParam && CATEGORY_MAP[catParam] && catParam !== preferences.activeCategory) {
+      setPreferences((prev) => ({ ...prev, activeCategory: catParam }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Update document title, canonical URL, and og:url dynamically per view
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const baseUrl = window.location.origin + window.location.pathname;
+    const canonicalHref =
+      activeCategory.id === 'length'
+        ? baseUrl
+        : `${baseUrl}?category=${encodeURIComponent(activeCategory.id)}`;
+
+    document.title =
+      activeCategory.id === 'length'
+        ? 'Metrik — All-in-One Unit Converter & Land Area Tool'
+        : `${activeCategory.name} Converter — Metrik`;
+
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) {
+      canonicalEl.setAttribute('href', canonicalHref);
+    }
+
+    const ogUrlEl = document.querySelector('meta[property="og:url"]');
+    if (ogUrlEl) {
+      ogUrlEl.setAttribute('content', canonicalHref);
+    }
+  }, [activeCategory]);
 
   const recordHistory = useCallback(
     (
@@ -310,6 +347,14 @@ export default function App() {
 
     setPreferences((prev) => ({ ...prev, activeCategory: catId }));
     setActiveSide('from');
+
+    if (typeof window !== 'undefined') {
+      const nextUrl =
+        catId === 'length'
+          ? window.location.pathname
+          : `${window.location.pathname}?category=${encodeURIComponent(catId)}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
 
     // Keep current valid non-negative number if possible, or reset to 1
     const v = validateInput(fromRaw, catId, nextFrom);
@@ -731,7 +776,30 @@ export default function App() {
               onSelectHistory={handleSelectHistory}
               onClearHistory={() => setHistory([])}
             />
+
+            <CategoryGuide
+              category={activeCategory}
+              digitalMode={preferences.digitalMode}
+              onSelectCategory={handleSelectCategory}
+            />
           </div>
+
+          <footer className="border-t border-zinc-200 dark:border-zinc-800 mt-4">
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
+              <p>
+                Metrik · Fast, bidirectional unit &amp; Indian land area converter.
+              </p>
+              <div className="flex flex-wrap items-center gap-4">
+                <a
+                  href="./sitemap.xml"
+                  className="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
+                >
+                  Sitemap
+                </a>
+                <span>Press ⌘K or / to quick search</span>
+              </div>
+            </div>
+          </footer>
         </main>
       </div>
     </div>
