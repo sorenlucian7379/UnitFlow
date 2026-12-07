@@ -38,15 +38,27 @@ const DEFAULT_PREFERENCES: UserPreferences = {
 };
 
 export default function App() {
-  const [preferences, setPreferences] = useLocalStorage<UserPreferences>(
+  const [rawPreferences, setPreferences] = useLocalStorage<UserPreferences>(
     'metrik_preferences_v1',
     DEFAULT_PREFERENCES
   );
-  const [history, setHistory] = useLocalStorage<ConversionHistoryItem[]>(
+  const preferences: UserPreferences = {
+    ...DEFAULT_PREFERENCES,
+    ...(rawPreferences && typeof rawPreferences === 'object' ? rawPreferences : {}),
+    lastUnitsByCategory:
+      rawPreferences?.lastUnitsByCategory &&
+      typeof rawPreferences.lastUnitsByCategory === 'object'
+        ? rawPreferences.lastUnitsByCategory
+        : {},
+  };
+
+  const [rawHistory, setHistory] = useLocalStorage<ConversionHistoryItem[]>(
     'metrik_history_v1',
     []
   );
-  const [favorites, setFavorites] = useLocalStorage<FavoritePair[]>(
+  const history = Array.isArray(rawHistory) ? rawHistory : [];
+
+  const [rawFavorites, setFavorites] = useLocalStorage<FavoritePair[]>(
     'metrik_favorites_v1',
     [
       {
@@ -72,11 +84,12 @@ export default function App() {
       },
     ]
   );
+  const favorites = Array.isArray(rawFavorites) ? rawFavorites : [];
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const activeCategory = CATEGORY_MAP[preferences.activeCategory] ?? CATEGORIES[0];
-  const storedPair = preferences.lastUnitsByCategory[activeCategory.id];
+  const storedPair = preferences.lastUnitsByCategory?.[activeCategory.id];
   const fromUnitId =
     storedPair?.from && activeCategory.units.some((u) => u.id === storedPair.from)
       ? storedPair.from

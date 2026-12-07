@@ -42,8 +42,9 @@ jobs:
         run: |
           SITE_URL="${BASE_URL%/}"
           TODAY=$(date -u +%Y-%m-%d)
-          sed -i "s|https://username.github.io/repo-name|${SITE_URL}|g" dist/index.html
-          cat > dist/sitemap.xml <<EOF
+          if [ -n "$SITE_URL" ]; then
+            sed -i "s|https://username.github.io/repo-name|${SITE_URL}|g" dist/index.html
+            cat > dist/sitemap.xml <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
             <url>
@@ -54,12 +55,13 @@ jobs:
             </url>
           </urlset>
           EOF
-          cat > dist/robots.txt <<EOF
+            cat > dist/robots.txt <<EOF
           User-agent: *
           Allow: /
 
           Sitemap: ${SITE_URL}/sitemap.xml
           EOF
+          fi
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
