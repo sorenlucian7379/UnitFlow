@@ -8,7 +8,7 @@ const rootDir = import.meta.dirname;
 
 export default defineConfig(() => {
   return {
-    base: './',
+    base: '/UnitFlow/',
     plugins: [
       react(),
       tailwindcss(),
