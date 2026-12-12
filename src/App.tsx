@@ -199,7 +199,7 @@ export default function App() {
           : `${baseUrl}?category=${encodeURIComponent(activeCategory.id)}`;
       document.title =
         activeCategory.id === 'length'
-          ? 'Metrik — All-in-One Unit Converter & Land Area Tool'
+          ? 'Metrik | Metrik Unit Converter'
           : `${activeCategory.name} Converter — Metrik`;
     }
 

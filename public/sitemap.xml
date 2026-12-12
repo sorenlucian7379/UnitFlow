@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <!-- Replace with your live GitHub Pages URL (automatically updated during GitHub Actions deploy) -->
-    <loc>https://username.github.io/repo-name/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <loc>https://sorenlucian7379.github.io/UnitFlow/</loc>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>

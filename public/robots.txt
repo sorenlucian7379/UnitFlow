@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
 
-# Replace with your live GitHub Pages URL (automatically updated during GitHub Actions deploy)
-Sitemap: https://username.github.io/repo-name/sitemap.xml
+Sitemap: https://sorenlucian7379.github.io/UnitFlow/sitemap.xml
