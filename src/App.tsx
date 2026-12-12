@@ -17,12 +17,33 @@ import {
   validateInput,
 } from './utils/conversion';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { BrandLogo } from './components/BrandLogo';
 import { Sidebar } from './components/Sidebar';
 import { CommandSearchBar } from './components/CommandSearchBar';
 import { ConverterWorkspace } from './components/ConverterWorkspace';
 import { ComparisonTable } from './components/ComparisonTable';
 import { HistoryFavoritesPanel } from './components/HistoryFavoritesPanel';
 import { CategoryGuide } from './components/CategoryGuide';
+import { TrustAndFaqSection } from './components/TrustAndFaqSection';
+import { InfoPages, PageRoute } from './components/InfoPages';
+import { SiteFooter } from './components/SiteFooter';
+
+const VALID_PAGES: PageRoute[] = [
+  'home',
+  'about',
+  'contact',
+  'privacy',
+  'terms',
+  'disclaimer',
+];
+
+const PAGE_TITLES: Record<Exclude<PageRoute, 'home'>, string> = {
+  about: 'About Us — Metrik',
+  contact: 'Contact Us — Metrik',
+  privacy: 'Privacy Policy — Metrik',
+  terms: 'Terms of Use — Metrik',
+  disclaimer: 'Disclaimer — Metrik',
+};
 
 const DEFAULT_PREFERENCES: UserPreferences = {
   theme:
@@ -36,6 +57,16 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   activeCategory: 'length',
   lastUnitsByCategory: {},
 };
+
+function getInitialPage(): PageRoute {
+  if (typeof window === 'undefined') return 'home';
+  const params = new URLSearchParams(window.location.search);
+  const pageParam = params.get('page') as PageRoute | null;
+  if (pageParam && VALID_PAGES.includes(pageParam)) {
+    return pageParam;
+  }
+  return 'home';
+}
 
 export default function App() {
   const [rawPreferences, setPreferences] = useLocalStorage<UserPreferences>(
@@ -86,6 +117,7 @@ export default function App() {
   );
   const favorites = Array.isArray(rawFavorites) ? rawFavorites : [];
 
+  const [activePage, setActivePage] = useState<PageRoute>(getInitialPage);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const activeCategory = CATEGORY_MAP[preferences.activeCategory] ?? CATEGORIES[0];
@@ -128,30 +160,48 @@ export default function App() {
     }
   }, [preferences.theme]);
 
-  // Read initial ?category= query param if present
+  // Read initial ?category= query param if present & listen to browser back/forward
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const catParam = params.get('category') as CategoryId | null;
-    if (catParam && CATEGORY_MAP[catParam] && catParam !== preferences.activeCategory) {
-      setPreferences((prev) => ({ ...prev, activeCategory: catParam }));
-    }
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const pageParam = params.get('page') as PageRoute | null;
+      if (pageParam && VALID_PAGES.includes(pageParam)) {
+        setActivePage(pageParam);
+      } else {
+        setActivePage('home');
+      }
+      const catParam = params.get('category') as CategoryId | null;
+      if (catParam && CATEGORY_MAP[catParam]) {
+        setPreferences((prev) => ({ ...prev, activeCategory: catParam }));
+      }
+    };
+
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update document title, canonical URL, and og:url dynamically per view
+  // Update document title, canonical URL, and og:url dynamically per page/category
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const baseUrl = window.location.origin + window.location.pathname;
-    const canonicalHref =
-      activeCategory.id === 'length'
-        ? baseUrl
-        : `${baseUrl}?category=${encodeURIComponent(activeCategory.id)}`;
+    let canonicalHref = baseUrl;
 
-    document.title =
-      activeCategory.id === 'length'
-        ? 'Metrik — All-in-One Unit Converter & Land Area Tool'
-        : `${activeCategory.name} Converter — Metrik`;
+    if (activePage !== 'home') {
+      canonicalHref = `${baseUrl}?page=${encodeURIComponent(activePage)}`;
+      document.title = PAGE_TITLES[activePage];
+    } else {
+      canonicalHref =
+        activeCategory.id === 'length'
+          ? baseUrl
+          : `${baseUrl}?category=${encodeURIComponent(activeCategory.id)}`;
+      document.title =
+        activeCategory.id === 'length'
+          ? 'Metrik — All-in-One Unit Converter & Land Area Tool'
+          : `${activeCategory.name} Converter — Metrik`;
+    }
 
     const canonicalEl = document.querySelector('link[rel="canonical"]');
     if (canonicalEl) {
@@ -162,7 +212,7 @@ export default function App() {
     if (ogUrlEl) {
       ogUrlEl.setAttribute('content', canonicalHref);
     }
-  }, [activeCategory]);
+  }, [activePage, activeCategory]);
 
   const recordHistory = useCallback(
     (
@@ -175,7 +225,8 @@ export default function App() {
     ) => {
       if (!fVal.trim() || !tVal.trim()) return;
       setHistory((prev) => {
-        const top = prev[0];
+        const current = Array.isArray(prev) ? prev : [];
+        const top = current[0];
         if (
           top &&
           top.categoryId === catId &&
@@ -184,7 +235,7 @@ export default function App() {
           top.fromValue === fVal &&
           (catId !== 'digital' || top.digitalMode === dMode)
         ) {
-          return prev;
+          return current;
         }
         const entry: ConversionHistoryItem = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -196,7 +247,7 @@ export default function App() {
           digitalMode: catId === 'digital' ? dMode : undefined,
           timestamp: Date.now(),
         };
-        return [entry, ...prev].slice(0, 10);
+        return [entry, ...current].slice(0, 10);
       });
     },
     [setHistory]
@@ -229,7 +280,6 @@ export default function App() {
     };
   }, []);
 
-  // Recompute inactive field when formatting options or digitalMode change
   const recomputeFromState = useCallback(
     (
       side: 'from' | 'to',
@@ -268,6 +318,28 @@ export default function App() {
       ? validateInput(fromRaw, activeCategory.id, fromUnitId)
       : validateInput(toRaw, activeCategory.id, toUnitId);
   }, [activeSide, fromRaw, toRaw, activeCategory.id, fromUnitId, toUnitId]);
+
+  const handleNavigatePage = (page: PageRoute, sectionId?: string) => {
+    setActivePage(page);
+    if (typeof window !== 'undefined') {
+      const nextUrl =
+        page === 'home'
+          ? activeCategory.id === 'length'
+            ? window.location.pathname
+            : `${window.location.pathname}?category=${encodeURIComponent(activeCategory.id)}`
+          : `${window.location.pathname}?page=${encodeURIComponent(page)}`;
+      window.history.pushState(null, '', nextUrl);
+
+      if (sectionId && page === 'home') {
+        window.setTimeout(() => {
+          const el = document.getElementById(sectionId);
+          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  };
 
   const handleChangeFromValue = (val: string) => {
     setActiveSide('from');
@@ -340,15 +412,16 @@ export default function App() {
       ...prev,
       activeCategory: catId,
       lastUnitsByCategory: {
-        ...prev.lastUnitsByCategory,
+        ...(prev?.lastUnitsByCategory ?? {}),
         [catId]: { from: nextFrom, to: nextTo },
       },
     }));
   };
 
   const handleSelectCategory = (catId: CategoryId) => {
+    setActivePage('home');
     const nextCat = CATEGORY_MAP[catId];
-    const pair = preferences.lastUnitsByCategory[catId];
+    const pair = preferences.lastUnitsByCategory?.[catId];
     const nextFrom =
       pair?.from && nextCat.units.some((u) => u.id === pair.from)
         ? pair.from
@@ -369,7 +442,6 @@ export default function App() {
       window.history.replaceState(null, '', nextUrl);
     }
 
-    // Keep current valid non-negative number if possible, or reset to 1
     const v = validateInput(fromRaw, catId, nextFrom);
     const nextFromVal =
       fromRaw.trim() !== '' && v.isValid && v.numericValue !== null ? fromRaw : '1';
@@ -431,7 +503,6 @@ export default function App() {
     const swappedToUnit = fromUnitId;
     updateCategoryPair(activeCategory.id, swappedFromUnit, swappedToUnit);
 
-    // Keep the user's current active numeric value in the From box and convert to the new To unit
     const currentFromNum = validateInput(fromRaw, activeCategory.id, swappedFromUnit);
     if (fromRaw.trim() === '' || !currentFromNum.isValid || currentFromNum.numericValue === null) {
       setActiveSide('from');
@@ -526,8 +597,9 @@ export default function App() {
 
   const handleToggleFavorite = () => {
     setFavorites((prev) => {
-      if (prev.some((f) => f.id === currentPairKey)) {
-        return prev.filter((f) => f.id !== currentPairKey);
+      const current = Array.isArray(prev) ? prev : [];
+      if (current.some((f) => f.id === currentPairKey)) {
+        return current.filter((f) => f.id !== currentPairKey);
       }
       const nextFav: FavoritePair = {
         id: currentPairKey,
@@ -536,11 +608,12 @@ export default function App() {
         toUnitId,
         createdAt: Date.now(),
       };
-      return [nextFav, ...prev];
+      return [nextFav, ...current];
     });
   };
 
   const handleExecuteSearch = (result: ParsedSearchQuery) => {
+    setActivePage('home');
     const cat = CATEGORY_MAP[result.categoryId];
     if (!cat) return;
 
@@ -587,6 +660,7 @@ export default function App() {
   };
 
   const handleSelectFavorite = (fav: FavoritePair) => {
+    setActivePage('home');
     updateCategoryPair(fav.categoryId, fav.fromUnitId, fav.toUnitId);
     setActiveSide('from');
     const v = validateInput(fromRaw, fav.categoryId, fav.fromUnitId);
@@ -609,13 +683,14 @@ export default function App() {
   };
 
   const handleSelectHistory = (item: ConversionHistoryItem) => {
+    setActivePage('home');
     const nextDigitalMode = item.digitalMode ?? preferences.digitalMode;
     setPreferences((prev) => ({
       ...prev,
       activeCategory: item.categoryId,
       digitalMode: nextDigitalMode,
       lastUnitsByCategory: {
-        ...prev.lastUnitsByCategory,
+        ...(prev?.lastUnitsByCategory ?? {}),
         [item.categoryId]: { from: item.fromUnitId, to: item.toUnitId },
       },
     }));
@@ -642,7 +717,6 @@ export default function App() {
     }
   };
 
-  // Base numeric value for ComparisonTable (always reflects "From" unit unless user is actively typing on "To" side with invalid "From")
   const comparisonBaseValue = useMemo(() => {
     const v = validateInput(fromRaw, activeCategory.id, fromUnitId);
     if (v.isValid && v.numericValue !== null) return v.numericValue;
@@ -651,15 +725,15 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors">
-      {/* Top Bar: 3-zone structure (Brand, Quick Search, Theme Switch) */}
+      {/* Top Navigation Bar: 3-zone contract (Brand, 5 concise single-line nav links, Dark/Light toggle) */}
       <header className="sticky top-0 z-30 h-16 border-b border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md">
-        <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Zone 1: Brand + Mobile Menu Button */}
+        <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+          {/* Zone 1: Brand Logo + Wordmark */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open categories"
+              aria-label="Open navigation menu"
               className="lg:hidden p-2 -ml-2 rounded-lg text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors"
             >
               <Menu className="w-5 h-5" />
@@ -668,25 +742,88 @@ export default function App() {
               href="./"
               onClick={(e) => {
                 e.preventDefault();
-                handleSelectCategory('length');
+                handleNavigatePage('home');
               }}
-              className="font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50 whitespace-nowrap shrink-0"
             >
-              Metrik
+              <BrandLogo className="w-7 h-7 shrink-0" />
+              <span>Metrik</span>
             </a>
           </div>
 
-          {/* Zone 2: Quick Search & Command Bar */}
-          <div className="flex-1 flex justify-center min-w-0">
-            <CommandSearchBar
-              digitalMode={preferences.digitalMode}
-              precision={preferences.precision}
-              scientificNotation={preferences.scientificNotation}
-              onExecuteQuery={handleExecuteSearch}
-            />
-          </div>
+          {/* Zone 2: Primary Navigation Links */}
+          <nav
+            aria-label="Main navigation"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-600 dark:text-zinc-400"
+          >
+            <a
+              href="./"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavigatePage('home');
+              }}
+              aria-current={activePage === 'home' ? 'page' : undefined}
+              className={`hover:text-zinc-900 dark:hover:text-zinc-100 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
+                activePage === 'home'
+                  ? 'text-zinc-900 dark:text-zinc-100 font-semibold'
+                  : ''
+              }`}
+            >
+              Home
+            </a>
+            <a
+              href="#how-it-works"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavigatePage('home', 'how-it-works');
+              }}
+              className="hover:text-zinc-900 dark:hover:text-zinc-100 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              How It Works
+            </a>
+            <a
+              href="#faq"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavigatePage('home', 'faq');
+              }}
+              className="hover:text-zinc-900 dark:hover:text-zinc-100 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              FAQ
+            </a>
+            <a
+              href="?page=about"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavigatePage('about');
+              }}
+              aria-current={activePage === 'about' ? 'page' : undefined}
+              className={`hover:text-zinc-900 dark:hover:text-zinc-100 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
+                activePage === 'about'
+                  ? 'text-zinc-900 dark:text-zinc-100 font-semibold'
+                  : ''
+              }`}
+            >
+              About
+            </a>
+            <a
+              href="?page=contact"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavigatePage('contact');
+              }}
+              aria-current={activePage === 'contact' ? 'page' : undefined}
+              className={`hover:text-zinc-900 dark:hover:text-zinc-100 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
+                activePage === 'contact'
+                  ? 'text-zinc-900 dark:text-zinc-100 font-semibold'
+                  : ''
+              }`}
+            >
+              Contact
+            </a>
+          </nav>
 
-          {/* Zone 3: Theme Toggle */}
+          {/* Zone 3: Dark / Light Mode Toggle */}
           <div className="flex items-center shrink-0">
             <button
               type="button"
@@ -710,109 +847,144 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Horizontal Category Strip */}
-      <div className="lg:hidden border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-x-auto">
-        <div className="px-4 py-2 flex items-center gap-1.5 min-w-max">
-          {CATEGORIES.map((cat) => {
-            const isActive = cat.id === activeCategory.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => handleSelectCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
-                }`}
-              >
-                {cat.shortName}
-              </button>
-            );
-          })}
+      {/* Mobile Horizontal Quick Tool Strip (Home View) */}
+      {activePage === 'home' && (
+        <div className="lg:hidden border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-x-auto">
+          <div className="px-4 py-2 flex items-center gap-1.5 min-w-max">
+            {CATEGORIES.map((cat) => {
+              const isActive = cat.id === activeCategory.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => handleSelectCategory(cat.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                      : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  {cat.shortName}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Main Layout: Sidebar + Content Viewport */}
       <div className="flex-1 flex">
         <Sidebar
           activeCategory={activeCategory.id}
+          activePage={activePage}
           onSelectCategory={handleSelectCategory}
+          onNavigatePage={handleNavigatePage}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
 
-        <main className="flex-1 min-w-0">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-8">
-            <ConverterWorkspace
-              category={activeCategory}
-              fromUnitId={fromUnitId}
-              toUnitId={toUnitId}
-              fromRaw={fromRaw}
-              toRaw={toRaw}
-              activeSide={activeSide}
-              validation={validation}
-              precision={preferences.precision}
-              scientificNotation={preferences.scientificNotation}
-              digitalMode={preferences.digitalMode}
-              isFavorite={isFavorite}
-              onChangeFromValue={handleChangeFromValue}
-              onChangeToValue={handleChangeToValue}
-              onChangeFromUnit={handleChangeFromUnit}
-              onChangeToUnit={handleChangeToUnit}
-              onSwap={handleSwap}
-              onClear={handleClear}
-              onToggleFavorite={handleToggleFavorite}
-              onChangePrecision={handleChangePrecision}
-              onToggleScientific={handleToggleScientific}
-              onChangeDigitalMode={handleChangeDigitalMode}
-            />
-
-            <ComparisonTable
-              category={activeCategory}
-              baseUnitId={fromUnitId}
-              baseNumericValue={comparisonBaseValue}
-              precision={preferences.precision}
-              scientificNotation={preferences.scientificNotation}
-              digitalMode={preferences.digitalMode}
-              onSelectTargetUnit={handleChangeToUnit}
-            />
-
-            <HistoryFavoritesPanel
-              favorites={favorites}
-              history={history}
-              digitalMode={preferences.digitalMode}
-              onSelectFavorite={handleSelectFavorite}
-              onRemoveFavorite={(id) =>
-                setFavorites((prev) => prev.filter((f) => f.id !== id))
-              }
-              onSelectHistory={handleSelectHistory}
-              onClearHistory={() => setHistory([])}
-            />
-
-            <CategoryGuide
-              category={activeCategory}
-              digitalMode={preferences.digitalMode}
-              onSelectCategory={handleSelectCategory}
-            />
-          </div>
-
-          <footer className="border-t border-zinc-200 dark:border-zinc-800 mt-4">
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
-              <p>
-                Metrik · Fast, bidirectional unit &amp; Indian land area converter.
-              </p>
-              <div className="flex flex-wrap items-center gap-4">
-                <a
-                  href="./sitemap.xml"
-                  className="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
-                >
-                  Sitemap
-                </a>
-                <span>Press ⌘K or / to quick search</span>
+        <main className="flex-1 min-w-0 flex flex-col">
+          {activePage === 'home' ? (
+            <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-8">
+              {/* Quick Search & Command Bar + Popular Quick Links */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <CommandSearchBar
+                  digitalMode={preferences.digitalMode}
+                  precision={preferences.precision}
+                  scientificNotation={preferences.scientificNotation}
+                  onExecuteQuery={handleExecuteSearch}
+                />
+                <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
+                  <span>Quick tools:</span>
+                  {(
+                    [
+                      { id: 'length', label: 'Length' },
+                      { id: 'indian-land', label: 'Indian Land' },
+                      { id: 'temperature', label: 'Temp' },
+                      { id: 'digital', label: 'Digital' },
+                    ] as Array<{ id: CategoryId; label: string }>
+                  ).map((tool) => (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => handleSelectCategory(tool.id)}
+                      className={`hover:text-zinc-900 dark:hover:text-zinc-100 hover:underline underline-offset-4 transition-colors whitespace-nowrap ${
+                        activeCategory.id === tool.id
+                          ? 'font-semibold text-blue-600 dark:text-blue-400'
+                          : ''
+                      }`}
+                    >
+                      {tool.label}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              <ConverterWorkspace
+                category={activeCategory}
+                fromUnitId={fromUnitId}
+                toUnitId={toUnitId}
+                fromRaw={fromRaw}
+                toRaw={toRaw}
+                activeSide={activeSide}
+                validation={validation}
+                precision={preferences.precision}
+                scientificNotation={preferences.scientificNotation}
+                digitalMode={preferences.digitalMode}
+                isFavorite={isFavorite}
+                onChangeFromValue={handleChangeFromValue}
+                onChangeToValue={handleChangeToValue}
+                onChangeFromUnit={handleChangeFromUnit}
+                onChangeToUnit={handleChangeToUnit}
+                onSwap={handleSwap}
+                onClear={handleClear}
+                onToggleFavorite={handleToggleFavorite}
+                onChangePrecision={handleChangePrecision}
+                onToggleScientific={handleToggleScientific}
+                onChangeDigitalMode={handleChangeDigitalMode}
+              />
+
+              <ComparisonTable
+                category={activeCategory}
+                baseUnitId={fromUnitId}
+                baseNumericValue={comparisonBaseValue}
+                precision={preferences.precision}
+                scientificNotation={preferences.scientificNotation}
+                digitalMode={preferences.digitalMode}
+                onSelectTargetUnit={handleChangeToUnit}
+              />
+
+              <HistoryFavoritesPanel
+                favorites={favorites}
+                history={history}
+                digitalMode={preferences.digitalMode}
+                onSelectFavorite={handleSelectFavorite}
+                onRemoveFavorite={(id) =>
+                  setFavorites((prev) => prev.filter((f) => f.id !== id))
+                }
+                onSelectHistory={handleSelectHistory}
+                onClearHistory={() => setHistory([])}
+              />
+
+              <TrustAndFaqSection />
+
+              <CategoryGuide
+                category={activeCategory}
+                digitalMode={preferences.digitalMode}
+                onSelectCategory={handleSelectCategory}
+              />
             </div>
-          </footer>
+          ) : (
+            <div className="flex-1 w-full">
+              <InfoPages
+                page={activePage}
+                onBackToTool={() => handleNavigatePage('home')}
+                onNavigate={handleNavigatePage}
+              />
+            </div>
+          )}
+
+          <SiteFooter onNavigate={handleNavigatePage} />
         </main>
       </div>
     </div>

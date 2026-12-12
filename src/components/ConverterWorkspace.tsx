@@ -197,7 +197,7 @@ export const ConverterWorkspace: React.FC<ConverterWorkspaceProps> = ({
       <div className="relative grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 md:gap-4 items-stretch">
         {/* FROM Panel */}
         <div
-          className={`rounded-xl border bg-white dark:bg-zinc-900 p-5 flex flex-col justify-between transition-colors ${
+          className={`rounded-xl border bg-white dark:bg-zinc-900 p-5 flex flex-col justify-between shadow-sm hover:border-zinc-300 dark:hover:border-zinc-700 transition-all ${
             activeSide === 'from' && !validation.error
               ? 'border-zinc-300 dark:border-zinc-700'
               : activeSide === 'from' && validation.error
@@ -286,7 +286,7 @@ export const ConverterWorkspace: React.FC<ConverterWorkspaceProps> = ({
 
         {/* TO Panel */}
         <div
-          className={`rounded-xl border bg-white dark:bg-zinc-900 p-5 flex flex-col justify-between transition-colors ${
+          className={`rounded-xl border bg-white dark:bg-zinc-900 p-5 flex flex-col justify-between shadow-sm hover:border-zinc-300 dark:hover:border-zinc-700 transition-all ${
             activeSide === 'to' && !validation.error
               ? 'border-zinc-300 dark:border-zinc-700'
               : activeSide === 'to' && validation.error
@@ -379,7 +379,7 @@ export const ConverterWorkspace: React.FC<ConverterWorkspaceProps> = ({
       )}
 
       {/* Formula Display & Precision Controls */}
-      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="min-w-0">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Formula
